@@ -1,0 +1,10 @@
+node_modules
+dist
+dev-dist
+coverage
+test-results
+playwright-report
+public/pdfjs
+tests/fixtures/generated
+*.tsbuildinfo
+.DS_Store
