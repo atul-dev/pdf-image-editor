@@ -26,8 +26,9 @@ export interface InspectedPage {
 }
 
 export async function inspectPdf(bytes: Uint8Array): Promise<InspectedPage[]> {
-  const doc = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, isEvalSupported: false } as Parameters<typeof pdfjs.getDocument>[0])
-    .promise;
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, isEvalSupported: false } as Parameters<
+    typeof pdfjs.getDocument
+  >[0]).promise;
   try {
     const pages: InspectedPage[] = [];
     for (let i = 1; i <= doc.numPages; i++) {
@@ -98,7 +99,18 @@ export function popplerPageSizes(bytes: Uint8Array): { width: number; height: nu
 export function popplerRenderGray(bytes: Uint8Array, pageNumber: number): { width: number; height: number; pixels: Uint8Array } {
   return withTempFile(bytes, (path, dir) => {
     const prefix = join(dir, 'out');
-    execFileSync('pdftoppm', ['-f', String(pageNumber), '-l', String(pageNumber), '-r', '72', '-gray', '-singlefile', path, prefix]);
+    execFileSync('pdftoppm', [
+      '-f',
+      String(pageNumber),
+      '-l',
+      String(pageNumber),
+      '-r',
+      '72',
+      '-gray',
+      '-singlefile',
+      path,
+      prefix,
+    ]);
     const data = readFileSync(`${prefix}.pgm`);
     // Parse binary PGM (P5): header "P5\n<w> <h>\n<max>\n"
     const header = data.subarray(0, 64).toString('latin1');

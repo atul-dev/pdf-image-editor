@@ -13,10 +13,12 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * Delete/Backspace delete selection, ←/→/PageUp/PageDown navigate, Ctrl/⌘+S export,
  * Ctrl/⌘+O open, Escape clear selection, +/- zoom.
  */
-export function useKeyboardShortcuts(openFilePicker: () => void): void {
+export function useKeyboardShortcuts(openFilePicker: () => void, enabled = true): void {
   const requestDelete = useRequestDelete();
 
   useEffect(() => {
+    // PDF shortcuts are inactive while another section (Image Tools) is shown.
+    if (!enabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector('[role="dialog"]')) return;
       const editor = useEditorStore.getState();
@@ -74,5 +76,5 @@ export function useKeyboardShortcuts(openFilePicker: () => void): void {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openFilePicker, requestDelete]);
+  }, [openFilePicker, requestDelete, enabled]);
 }

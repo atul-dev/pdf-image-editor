@@ -1,0 +1,154 @@
+# Architecture
+
+The app is a single-page React application with two sections:
+
+- **PDF Tools**: the page editor.
+- **Image Tools**: the batch image compressor.
+
+They share one shell (top bar, toasts, offline indicator), one build, one service worker and one Content-Security-Policy. There is no backend: every byte of user data stays in the browser tab.
+
+```
+src/
+  App.tsx, main.tsx            app root: section routing, PDF drag & drop, dialogs, shortcuts, capability check
+  hooks/useSection.ts          hash-based section state ("#/pdf", "#/images"), works offline and with Back/Forward
+  components/
+    layout/AppShell.tsx        top bar + the active section (Image Tools is lazy-loaded)
+    toolbar/                   TopToolbar (section tabs, PDF actions), OfflineIndicator
+    sidebar/, thumbnails/, editor/, dialogs/, common/   PDF editor UI
+    ui/                        shadcn/ui-style primitives shared by both sections
+  features/
+    delete-pages/, resize-pages/, add-pages/, page-size/   PDF editor features
+    image-tools/               the Image Tools module (self-contained, see below)
+  lib/pdf/, lib/file/, lib/offline/   PDF processing, downloads, offline readiness
+  store/                       PDF editor + UI + toast stores (Zustand)
+  workers/pdf-worker.ts        pdf-lib parsing/export off the UI thread
+```
+
+## Sections and isolation
+
+- **Navigation.** `useSection()` reads `location.hash`. The top-bar tabs are real links (`#/pdf`, `#/images`), so Back/Forward and the installed app's shortcuts work.
+- **PDF state is kept.** The PDF editor's state lives in its Zustand store, so a document stays open while you visit Image Tools.
+- **PDF-only behaviour.** PDF keyboard shortcuts and the PDF drag & drop overlay are active only in the PDF section. Image Tools has its own drop zone.
+- **Image Tools is isolated.** It lives entirely in `src/features/image-tools/`:
+  - It doesn't import from the PDF code, and the PDF code doesn't import from it.
+  - It is shared only with: `App.tsx` (warning before closing the tab with unsaved results), `AppShell` (lazy import) and the UI primitives.
+  - It is code-split. The PDF editor's bundle is unchanged, and the image chunk and worker are downloaded and precached alongside it.
+
+## PDF Tools
+
+**Document model.** The original file is read once into a `Uint8Array` and never modified. The editable document is an ordered array of small, immutable *page descriptors*:
+
+```ts
+{ kind: 'source', sourceIndex: 4, resize: null | { width, height, fit, margin } }
+{ kind: 'blank', width, height }
+```
+
+All edits are pure functions (`lib/pdf/pdf-editor.ts`) that return a new array. A resize is stored *relative to the original page*, so resizing twice never compounds scaling.
+
+**Loading.** `pdf-loader.ts` reads the `File`, then:
+
+1. **pdf-lib in a Web Worker** (`workers/pdf-worker.ts`) checks the signature, parses the file, rejects encrypted documents and reads each page's geometry: the visible area (CropBox ∩ MediaBox, normalized) and `/Rotate`.
+2. **PDF.js** opens a copy for rendering. Its page count must match pdf-lib's; if two parsers disagree, the file is refused instead of risking a preview that doesn't match the export.
+
+**Rendering.** `pdf-renderer.ts` renders descriptors with PDF.js. Resized pages are rendered from the original page and composited with *exactly the same placement math* the exporter uses (`computePlacement`), so the preview matches the downloaded file without re-generating the PDF after each edit. Blank pages are drawn by CSS. The thumbnail list is virtualized (fixed-height rows; only the visible window plus overscan is mounted), so a 2,000-page document keeps a DOM of ~15 thumbnails. A priority queue limits concurrent renders (main view first); thumbnails render only near the viewport (`IntersectionObserver`), are cached in an LRU (canvases are released on eviction), and every render is cancellable through an `AbortSignal`. Canvas size is capped at ~16.7 MP.
+
+**Export.** `pdf-exporter.ts` (runs in the worker):
+
+- creates a new `PDFDocument` and copies all needed source pages in **one** `copyPages` call, so fonts and images are shared rather than duplicated;
+- adds blank pages at their positions and sizes;
+- **resizes without touching the original content** (rather than just changing the MediaBox): the page's content streams are wrapped in
+  `q  s 0 0 s tx ty cm  <crop-rect> re W n  …original content…  Q`,
+  i.e. a uniform scale + translation that fits and centers the visible area on the new page, plus a clip to the original CropBox so content that used to be hidden outside it stays hidden. MediaBox/CropBox are set to the new size (Bleed/Trim/Art boxes removed), `/Rotate` is preserved (the target box is computed in unrotated space), and annotation `Rect`/`QuadPoints`/`Vertices`/`L`/`InkList` are transformed with the same matrix so links stay on their content;
+- copies document metadata (title, author, subject, keywords, creation date);
+- re-opens the generated bytes and verifies page count and every page size before handing them to the download.
+
+### Undo / redo
+
+The Zustand store keeps `past` and `future` stacks of `{ pages, selection, currentPageId, label }`. Because descriptors are immutable and untouched pages keep their object identity, a history entry costs roughly one pointer per page — PDF buffers are never duplicated. History is capped at 200 steps. Undo/redo restore the exact page objects, so cached thumbnails are reused instantly.
+
+
+## Image Tools
+
+```
+src/features/image-tools/
+  ImageToolsPage.tsx           section root: drop zone, file/folder inputs, layout
+  components/
+    SettingsPanel.tsx          presets, format, quality, dimensions, metadata, JPEG background
+    BatchDashboard.tsx         statistics, progress, start/pause/resume/cancel, ZIP / folder export
+    ImageList.tsx              virtualized per-image list with status and individual downloads
+    AddImages.tsx, useImagePickers.tsx
+  store/image-store.ts         Zustand store: entries, settings, batch phase; drives the scheduler
+  lib/
+    types.ts                   shared types and the worker protocol
+    formats.ts                 extension/MIME/signature detection, output format resolution
+    presets.ts                 presets, defaults, PNG palette mapping, target dimensions
+    paths.ts                   path normalization, extension replacement, unique output names
+    file-collector.ts          FileList / drag & drop (recursive folder walking) → image list
+    encoder.ts                 decode → resize → encode one image (OffscreenCanvas or DOM canvas)
+    exif.ts, metadata.ts       EXIF transplant (orientation reset), lossless metadata stripping
+    scheduler.ts               bounded-concurrency queue with pause/resume/cancel/error isolation
+    worker-pool.ts             one Web Worker per scheduler slot; main-thread fallback
+    zip.ts, crc32.ts           streaming-friendly "stored" ZIP writer built from Blob references
+    export.ts                  downloads, ZIP (auto-split), File System Access folder export
+    capabilities.ts            WebP encoding, OffscreenCanvas, folder picking, directory writes
+  workers/image-worker.ts      runs encoder.ts for one image per message
+```
+
+### Data flow
+
+```
+drop / input ─▶ file-collector ─▶ store.addFiles (File handles + relative paths, nothing read yet)
+                                        │ Start
+                                        ▼
+                    store assigns unique output paths ─▶ BatchScheduler (N slots)
+                                        │ per image
+                                        ▼
+                  ImageWorkerPool slot k ─postMessage(File, settings)─▶ image-worker
+                                                                           │ sniff signature
+                                                                           │ createImageBitmap (EXIF-oriented)
+                                                                           │ OffscreenCanvas resize (high quality)
+                                                                           │ JPEG: background fill · PNG: UPNG palette
+                                                                           │ convertToBlob · EXIF transplant · keep-original check
+                  store ◀─(Blob + dimensions + note)───────────────────────┘
+                     │ batched (100 ms) UI updates
+                     ▼
+           dashboard / list ─▶ download one │ ZIP (Blob references) │ save to new sub-folder
+```
+
+### Design decisions
+
+- **Browser-native codecs.**
+  - **What:** decoding and JPEG/WebP encoding use `createImageBitmap` and `OffscreenCanvas.convertToBlob`, which are fast, hardware-assisted and need no WebAssembly download.
+  - **Exception:** the only image library is **UPNG.js**, for PNG colour quantization. Browsers can only write lossless PNG, which usually doesn't shrink anything.
+- **Messages carry `File`/`Blob` handles, not bytes.** Structured cloning of a Blob shares the underlying data, so no image is copied between threads.
+- **Memory.**
+  - **Per worker:** each worker processes one image at a time; the bitmap is closed and the canvas shrunk right after encoding.
+  - **Results:** results are Blobs (outside the JS heap).
+  - **ZIP:** the ZIP is a `Blob` composed of small header arrays and the result Blobs themselves. Building it only reads each file once, in 8 MB slices, to compute its CRC-32.
+- **Cancellation.** Decoding can't be interrupted inside a worker, so cancelling **terminates** the busy workers. A new worker is created lazily the next time that slot runs.
+- **Output names are known up front.**
+  - **Why:** the resolved output format doesn't depend on the image content, so unique paths are assigned when the batch starts.
+  - **Result:** the list shows them, and the ZIP and folder export write exactly those names.
+- **Never overwrite.** Browser downloads can't overwrite (the browser renames). Folder export always writes into a newly created sub-folder.
+
+### Dependencies added
+
+| Package | Why |
+| --- | --- |
+| `upng-js` 2.1 (MIT) | PNG palette quantization and encoding |
+| `pako` 1.0 (MIT/Zlib, a dependency of upng-js) | Deflate for UPNG |
+| `@types/upng-js` (dev) | TypeScript types |
+
+Both runtime libraries only load inside the image worker. The whole worker, including the encoder, is about 70 KB minified, or about 25 KB gzipped.
+
+No other runtime dependency was added: the ZIP writer, CRC-32, EXIF handling and folder walking are small in-house modules. `npm ls` reports no conflicts. A unit test checks this, and checks that React, pdf-lib, PDF.js, upng-js and pako each exist exactly once.
+
+## Offline (both sections)
+
+- **Precached build.** vite-plugin-pwa/Workbox (`generateSW`) precaches the entire build:
+  - HTML, all JS chunks (PDF section, lazily loaded Image Tools chunk, PDF.js and its worker, the pdf-lib worker, the image worker), CSS, icons and the manifest.
+  - All PDF.js runtime data (CMaps, standard fonts, ICC profiles, WASM decoders).
+- **Startup without a network.** Navigation falls back to the cached `index.html`, so either section starts offline.
+- **No runtime caching.** User files are never fetched, cached or persisted.
+- **One service worker.** There is a single service worker for the whole app. Image Tools adds no second worker or cache, only more files to the same precache manifest.
+- **Strict CSP.** The production CSP (`default-src 'self'; connect-src 'self'; worker-src 'self' blob:; …`) makes it impossible for any code to send data to another origin.

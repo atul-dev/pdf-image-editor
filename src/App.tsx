@@ -9,6 +9,8 @@ import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useOpenFile } from '@/hooks/useOpenFile';
 import { checkCapabilities } from '@/lib/capabilities';
 import { useEditorStore, selectIsDirty } from '@/store/editor-store';
+import { useSection } from '@/hooks/useSection';
+import { useImageStore } from '@/features/image-tools/store/image-store';
 
 function UnsupportedBrowser({ missing }: { missing: string[] }) {
   return (
@@ -37,13 +39,20 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
 
-  const openFilePicker = useCallback(() => inputRef.current?.click(), []);
-  useKeyboardShortcuts(openFilePicker);
+  const [section, setSection] = useSection();
+  const isPdf = section === 'pdf';
+  const openFilePicker = useCallback(() => {
+    setSection('pdf');
+    inputRef.current?.click();
+  }, [setSection]);
+  useKeyboardShortcuts(openFilePicker, isPdf);
 
-  // Warn before closing the tab with unsaved edits.
+  // Warn before closing the tab with unsaved edits or compressed images that would be lost.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (selectIsDirty(useEditorStore.getState())) e.preventDefault();
+      const images = useImageStore.getState();
+      const imageWork = images.phase !== 'idle' || images.entries.some((entry) => entry.result);
+      if (selectIsDirty(useEditorStore.getState()) || imageWork) e.preventDefault();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
@@ -56,13 +65,16 @@ export default function App() {
     ).launchQueue;
     launchQueue?.setConsumer(async ({ files }) => {
       const handle = files[0];
-      if (handle) await openFile(await handle.getFile());
+      if (!handle) return;
+      setSection('pdf');
+      await openFile(await handle.getFile());
     });
-  }, [openFile]);
+  }, [openFile, setSection]);
 
   if (!capabilities.supported) return <UnsupportedBrowser missing={capabilities.missing} />;
 
-  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  // Drag & drop of PDFs applies to the PDF section only; Image Tools handles its own drops.
+  const hasFiles = (e: React.DragEvent) => isPdf && Array.from(e.dataTransfer.types).includes('Files');
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -90,7 +102,7 @@ export default function App() {
           if (file) void openFile(file);
         }}
       >
-        <AppShell onOpenFile={openFilePicker} />
+        <AppShell onOpenFile={openFilePicker} section={section} onSectionChange={setSection} />
         <input
           ref={inputRef}
           type="file"

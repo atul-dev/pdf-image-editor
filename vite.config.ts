@@ -58,10 +58,10 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.svg', 'icons/*.png', 'pdfjs/**/*'],
       manifest: {
-        name: 'Offline PDF Editor',
-        short_name: 'PDF Editor',
+        name: 'Offline PDF & Image Editor',
+        short_name: 'PDF & Images',
         description:
-          'Edit PDFs privately in your browser. Delete, resize and add pages — works fully offline.',
+          'Edit PDFs and batch-compress images privately in your browser. Works fully offline.',
         theme_color: '#1f2937',
         background_color: '#f4f4f5',
         display: 'standalone',
@@ -73,17 +73,22 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         file_handlers: [{ action: '.', accept: { 'application/pdf': ['.pdf'] } }],
+        shortcuts: [
+          { name: 'PDF Tools', url: './#/pdf' },
+          { name: 'Image Tools', url: './#/images' },
+        ],
       },
       workbox: {
         // Precache the complete application: shell, JS bundles (incl. the
         // PDF.js worker and our own PDF worker), CSS, icons and all PDF.js
-        // runtime data (CMaps, standard fonts, ICC profiles, WASM decoders).
+        // runtime data (CMaps, standard fonts, ICC profiles, WASM decoders), and the
+        // lazily loaded Image Tools chunk with its image worker.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest,woff2,bcmap,pfb,ttf,icc,wasm}'],
         globIgnores: ['**/quickjs*'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
-        // Nothing is cached at runtime: user PDFs are never fetched or stored.
+        // Nothing is cached at runtime: user PDFs and images are never fetched or stored.
         runtimeCaching: [],
         // Take control of the open tab on first install. Updates still wait for the
         // user to accept them (registerType: 'prompt'), so no page is swapped mid-edit.

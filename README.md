@@ -1,8 +1,11 @@
-# Offline PDF Editor
+# Offline PDF & Image Editor
 
-A privacy-first PDF editor that runs entirely in your browser. Open a PDF from your device, **delete pages**, **resize pages** (with proper content scaling), **insert blank pages**, undo/redo any change, and download the result. Nothing is uploaded: there is no server, no account, no analytics. Once the app has been loaded once, it works **fully offline**.
+A privacy-first PDF editor and batch image compressor that runs entirely in your browser. Nothing is uploaded: there is no server, no account and no analytics. Once the app has been loaded once, both tools work **fully offline**.
 
-**Stack:** React 19 · TypeScript (strict) · Vite 8 · Tailwind CSS 4 + shadcn/ui-style components (Radix) · Lucide · Zustand · PDF.js 5 · pdf-lib · vite-plugin-pwa/Workbox · Vitest · React Testing Library · Playwright
+- **PDF Tools:** open a PDF from your device, **delete pages**, **resize pages** (with proper content scaling), **insert blank pages**, undo/redo any change, and download the result.
+- **Image Tools:** **compress, resize and convert hundreds or thousands of images** at once (JPEG, PNG, WebP, AVIF). You can drop whole folders, and the results download as a ZIP that keeps the folder structure, or save straight to a folder.
+
+**Stack:** React 19 · TypeScript (strict) · Vite 8 · Tailwind CSS 4 + shadcn/ui-style components (Radix) · Lucide · Zustand · PDF.js 5 · pdf-lib · vite-plugin-pwa/Workbox · UPNG.js (PNG quantization, in a worker) · Vitest · React Testing Library · Playwright
 
 ![Editor screenshot](docs/screenshot.png)
 
@@ -22,7 +25,17 @@ A privacy-first PDF editor that runs entirely in your browser. Open a PDF from y
 | **Download** | Choose the output file name; the PDF is built in a Web Worker, re-opened and validated (page count and sizes) before the download starts. The original file is never modified. |
 | **Offline** | Installable PWA. A status pill shows *Preparing offline mode…* → *Offline ready*, plus an online/offline indicator and an update prompt. |
 
-Keyboard shortcuts: `Ctrl/⌘+O` open · `Ctrl/⌘+S` download · `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` / `Ctrl+Y` undo/redo · `Ctrl/⌘+A` select all · `Del`/`Backspace` delete selection · `Esc` clear selection · `←`/`→`/`PgUp`/`PgDn`/`Home`/`End` navigate · `+`/`-` zoom.
+**Image Tools** (`#/images`, [full guide](docs/IMAGE_TOOLS.md)):
+
+| Area | What you can do |
+| --- | --- |
+| **Add** | Pick images or whole folders, or drop files and folders. Nested sub-folders are scanned; unsupported and hidden files are skipped and counted. You can add more while a batch runs. |
+| **Settings** | Presets *Balanced* (default), *High quality*, *Maximum compression*. Output as the original format, JPEG or WebP. Quality slider. Max width/height (never enlarges, keeps the aspect ratio) or keep the original dimensions. Remove EXIF (default). JPEG background colour for transparency. Keep the original when it's already smaller. |
+| **Processing** | Runs in parallel Web Workers with pause, resume and cancel. A broken image fails alone. EXIF orientation is applied automatically. |
+| **Dashboard** | Total, processed, remaining and failed; original and compressed size, space saved and % reduction; live status; per-image status, dimensions and sizes. |
+| **Export** | Per-image download. **Download all (ZIP)** keeps the folder structure and splits automatically beyond ZIP limits. **Save to folder** writes into a *new* sub-folder (Chrome/Edge). Duplicate names get `(2)`, `(3)`… Originals are never modified. |
+
+PDF keyboard shortcuts (active in PDF Tools): `Ctrl/⌘+O` open · `Ctrl/⌘+S` download · `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` / `Ctrl+Y` undo/redo · `Ctrl/⌘+A` select all · `Del`/`Backspace` delete selection · `Esc` clear selection · `←`/`→`/`PgUp`/`PgDn`/`Home`/`End` navigate · `+`/`-` zoom.
 
 ---
 
@@ -78,9 +91,11 @@ For Playwright you need a Chromium build: `npx playwright install chromium` (onc
 
 ## Architecture
 
+The full design is in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**, and Image Tools details are in **[docs/IMAGE_TOOLS.md](docs/IMAGE_TOOLS.md)**.
+
 ```
 src/
-  App.tsx, main.tsx            app root: drag & drop, dialogs, shortcuts, capability check
+  App.tsx, main.tsx            app root: section routing (#/pdf, #/images), drag & drop, dialogs, shortcuts
   components/
     layout/AppShell.tsx         top toolbar + 3-column editor or empty state
     toolbar/                    TopToolbar, OfflineIndicator (readiness, online, install, update)
@@ -95,6 +110,7 @@ src/
     resize-pages/               ResizePanel, ResizePreview
     add-pages/                  AddPagesPanel
     page-size/                  shared size/preset/orientation/unit form
+    image-tools/                Image Tools module: page, components, store, lib/, workers/image-worker.ts
   hooks/                        offline readiness, online status, install prompt, shortcuts, …
   lib/
     pdf/
@@ -148,14 +164,17 @@ The Zustand store keeps `past` and `future` stacks of `{ pages, selection, curre
 
 - **vite-plugin-pwa / Workbox `generateSW`** precaches the entire build: `index.html`, all JS chunks (app, PDF.js, the PDF.js worker, the pdf-lib worker), CSS, icons, the manifest, and all PDF.js runtime data (CMaps, standard fonts, ICC profiles, WASM image decoders — copied from `node_modules` into `public/pdfjs/` by `scripts/copy-pdfjs-assets.mjs`). Nothing is loaded from a CDN; there are no remote fonts or images.
 - Navigation requests fall back to the cached `index.html`, so the app starts without a network.
-- **No runtime caching**: the service worker never caches PDFs or any other user data. Documents only live in the tab's memory.
+- **No runtime caching**: the service worker never caches PDFs, images or any other user data. Documents and images only live in the tab's memory.
+- **Image Tools shares the same service worker.** Its lazily loaded chunk and image worker are part of the same precache, so it works offline even if it was never opened online.
 - The readiness pill is driven by the service worker lifecycle: *Preparing offline mode…* during the first install, *Offline ready* once all assets are cached (or when an already-installed worker controls the page), *Update available* when a new version is waiting (applied only when you choose to reload; you're warned about unsaved changes), *Offline unavailable* if installation failed, *Online only* if the browser lacks service workers.
 - **Important:** offline support can only start after one successful online visit that completes the asset download. Until the indicator says *Offline ready*, the app needs the network.
 - Installable as a standalone app (manifest + icons); an **Install app** button appears where the browser supports `beforeinstallprompt`.
 
 ### Privacy & security
 
-- No uploads, backend, analytics, telemetry, accounts, cookies or third-party scripts. IndexedDB is not used: documents are never persisted (closing the tab discards them; you are warned if there are unsaved edits).
+- No uploads, backend, analytics, telemetry, accounts, cookies or third-party scripts.
+- IndexedDB is not used: documents and images are never persisted. Closing the tab discards them, and you are warned if there are unsaved edits or compressed images.
+- Image metadata (EXIF, including GPS) is removed by default.
 - Production builds ship a strict **Content-Security-Policy** (`default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; …`), so even a bug or compromised dependency cannot send data to another origin. `referrer` is disabled.
 - PDF.js runs without XFA or scripting; `eval` is not permitted.
 - Object URLs for downloads are revoked after use; render canvases are released.
@@ -165,13 +184,13 @@ The Zustand store keeps `past` and `future` stacks of `{ pages, selection, curre
 
 ## Testing
 
+Detailed coverage is in **[docs/TESTING.md](docs/TESTING.md)**.
+
 | Suite | Tooling | What it covers |
 | --- | --- | --- |
-| Unit (`tests/unit`) | Vitest (Node) | geometry & placement math, units/presets; delete/insert/resize/reset operations and ordering; selection + undo/redo history (incl. limits and dirty tracking); analyzer (sizes, rotation, CropBox, encrypted/corrupted/non-PDF/empty); **export** verified by re-opening output with PDF.js (page order via text labels, sizes, text positions after resize), cross-checked with poppler `pdfinfo`, pixel-level clipping check with `pdftoppm`, annotation transforms, rotated pages, 300-page performance, immutability of the original. |
-| Integration (`tests/integration`) | Vitest + React Testing Library (jsdom) | Full UI flows with the real store, pdf-lib parsing and export (only PDF.js canvas rendering is stubbed): open, thumbnails, error messages, selection modes, single/multi delete with confirmation, delete-all refusal, adding pages at positions/sizes, validation, resizing with preview/clipping warning, undo/redo (buttons + shortcuts), file-name choice and export verification, export failure reporting. |
-| End-to-end (`tests/e2e`) | Playwright (Chromium) on the production build | Complete workflow with a real browser download verified by PDF.js/pdf-lib/poppler; navigation & zoom; error files; 300-page document (lazy thumbnails, bulk delete, export); CSP; **offline**: wait for *Offline ready*, go offline, reload, open, edit and export; **network audit**: every request during open/edit/export must be a same-origin `GET` for a static asset, with no body and no query string. |
-
-Test PDFs are generated by `scripts/generate-fixtures.mjs` (mixed A4/Letter/A5/Legal/landscape/custom pages, a `/Rotate 90` page, a CropBox page with hidden content, a link annotation, 300 pages, an encrypted file, a corrupted file and a non-PDF).
+| Unit (`tests/unit`) | Vitest (Node) | **PDF:**<br>• Geometry, operations and undo/redo history.<br>• The analyzer.<br>• Export, verified with PDF.js, poppler and pixel checks.<br>**Images:**<br>• Format detection, presets and dimensions.<br>• Unique paths, EXIF and metadata stripping.<br>• Folder collection.<br>• Scheduler (pause, resume, cancel, error isolation).<br>• The ZIP writer, cross-checked with Python's `zipfile`.<br>• Store statistics.<br>**Dependencies:**<br>• A dependency-conflict check. |
+| Integration (`tests/integration`) | Vitest + React Testing Library (jsdom) | Full PDF editor UI flows with the real store and pdf-lib. |
+| End-to-end (`tests/e2e`) | Playwright (Chromium) on the production build | **PDF:**<br>• The complete workflow.<br>• A 300-page document.<br>• CSP. Offline use and a network audit.<br>**Images:**<br>• Nested folders to ZIP.<br>• JPEG/PNG/WebP/AVIF conversion and transparency.<br>• Duplicate names.<br>• Large images and EXIF orientation.<br>• Keep-original.<br>• Error isolation.<br>• Pause, resume and cancel on 120 images.<br>• A memory bound.<br>• Save to folder.<br>• Phone layout.<br>• **Image Tools offline.** |
 
 ### Latest results (`npm run test:all`)
 
@@ -179,11 +198,17 @@ Test PDFs are generated by `scripts/generate-fixtures.mjs` (mixed A4/Letter/A5/L
 | --- | --- |
 | ESLint | 0 errors, 0 warnings |
 | TypeScript (`tsc -b`, strict) | 0 errors |
-| Vitest unit + integration | **64 / 64 passed** (7 files) |
-| Production build | OK — service worker precaches 404 files (5.7 MiB) |
-| Playwright e2e (Chromium) | **9 / 9 passed** |
+| Vitest unit + integration | **91 / 91 passed** (9 files) |
+| Production build | OK. The service worker precaches 406 files (5.8 MiB) |
+| Playwright e2e (Chromium) | **23 / 23 passed** (9 PDF, 14 Image Tools including offline) |
 
-Manual stress measurements (headless Chromium, production build): a 2,000-page PDF opens in ~2.3 s, page navigation and selection respond in ~60–90 ms, and "resize all pages + export" takes ~3.6 s. A 47 MB image-heavy PDF opens in ~0.4 s and exports in ~0.8 s. JS heap stays under 100 MB.
+PDF stress measurements (headless Chromium, production build):
+- A 2,000-page PDF opens in ~2.3 s, and "resize all pages + export" takes ~3.6 s.
+- A 47 MB image-heavy PDF exports in ~0.8 s.
+
+Image Tools measurements (4 cores):
+- 120 photos compress in ~1.0 s.
+- A 24 MP JPEG is processed in ~0.7 s.
 
 ---
 
@@ -196,3 +221,11 @@ Manual stress measurements (headless Chromium, production build): a 2,000-page P
 - PDF.js needs a modern browser (current Chrome, Edge, Firefox, Safari). Older browsers get a clear "unsupported" screen.
 - Offline mode requires one complete online visit first, and is unavailable where service workers are blocked (some private-browsing modes).
 - Page reordering, rotation, merging, text editing and annotations are out of scope for this version.
+- The PDF editor is designed for desktop and tablet widths (≥ 768 px). Image Tools also adapts to phones.
+- **Image Tools** limitations (details in [docs/IMAGE_TOOLS.md](docs/IMAGE_TOOLS.md#browser-limitations)):
+  - **AVIF output:** AVIF can be read but not written, because browsers can't encode it. AVIF inputs are saved as WebP, or as JPEG where WebP is unavailable.
+  - **Colour:** output is sRGB; ICC profiles are not embedded.
+  - **Animation and bit depth:** animated WebP keeps only its first frame, and 16-bit PNGs become 8-bit.
+  - **Metadata:** EXIF can be kept only for JPEG → JPEG.
+  - **Save to folder:** requires Chrome or Edge. Firefox and Safari use the ZIP download.
+  - **Image size:** images larger than 268 MP after resizing are refused.

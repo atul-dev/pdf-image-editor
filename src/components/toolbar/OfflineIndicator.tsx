@@ -59,7 +59,7 @@ export function OfflineIndicator() {
           )}
         >
           <ReadinessIcon className={cn('size-3.5', state === 'installing' && 'animate-spin')} />
-          {label}
+          <span className="sr-only sm:not-sr-only">{label}</span>
         </div>
       </Tooltip>
       <Tooltip
@@ -79,7 +79,7 @@ export function OfflineIndicator() {
           )}
         >
           {online ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}
-          {online ? 'Online' : 'Offline'}
+          <span className="sr-only sm:not-sr-only">{online ? 'Online' : 'Offline'}</span>
         </div>
       </Tooltip>
     </div>

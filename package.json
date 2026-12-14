@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "fixtures": "node scripts/generate-fixtures.mjs",
+    "fixtures": "node scripts/generate-fixtures.mjs && node scripts/generate-image-fixtures.mjs",
     "test:e2e": "playwright test --trace off",
     "test:all": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:e2e"
   },
@@ -29,6 +29,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
+    "upng-js": "^2.1.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -41,6 +42,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/upng-js": "^2.1.5",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
