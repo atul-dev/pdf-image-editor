@@ -40,6 +40,9 @@ function contentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
+  // Relative base: the build works at a domain root and under a sub-path
+  // (e.g. GitHub Pages project sites at https://<user>.github.io/<repo>/).
+  base: './',
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

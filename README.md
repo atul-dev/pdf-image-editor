@@ -60,16 +60,18 @@ Open the preview once, wait for the **Offline ready** indicator, then disconnect
 
 ### Deploying
 
-`dist/` is a fully static site. Upload it to any static host (Nginx, Apache, GitHub Pages, Netlify, Cloudflare Pages, S3…). Requirements:
+`dist/` is a fully static site with a relative base path. It works at a domain root or under a sub-path, on any static host served over **HTTPS** (or `localhost`). Offline mode and "Save to folder" need a secure context. Opening `dist/index.html` from disk (`file://`) does **not** work.
 
-- Serve over **HTTPS** (service workers require a secure context; `localhost` is exempt).
-- Serve `sw.js` and `index.html` with `Cache-Control: no-cache` so updates are detected (hashed files under `assets/` can be cached forever).
-- Serve `.mjs` files as `text/javascript` and `.wasm` as `application/wasm` (most hosts do by default).
-- To host under a sub-path, build with `npx vite build --base=/sub/path/`.
+**GitHub Pages.** The built app is published on the `claude/gh-pages` branch. In **Settings → Pages**, set *Source* to *Deploy from a branch*, *Branch* to `claude/gh-pages` and the folder to `/ (root)`. To publish a new version:
 
-No server-side code, database, API keys or environment variables are needed.
+```bash
+npm run build
+git worktree add ../pages claude/gh-pages
+rm -rf ../pages/* && cp -r dist/. ../pages/ && touch ../pages/.nojekyll
+cd ../pages && git add -A && git commit -m "Publish" && git push && cd - && git worktree remove ../pages
+```
 
----
+**Netlify, Cloudflare Pages or Vercel.** Use the build command `npm run build` and the output directory `dist`.
 
 ## Scripts
 
