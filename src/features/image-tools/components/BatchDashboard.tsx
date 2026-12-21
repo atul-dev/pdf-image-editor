@@ -24,6 +24,7 @@ export function BatchDashboard() {
   const phase = useImageStore((s) => s.phase);
   const support = useImageStore((s) => s.support);
   const lastBatch = useImageStore((s) => s.lastBatch);
+  const pausingInFlight = useImageStore((s) => s.pausingInFlight);
   const { start, pause, resume, cancel, requeueAll } = useImageStore.getState();
   const stats = useMemo(() => computeStats(entries), [entries]);
   const pushToast = useToastStore((s) => s.push);
@@ -42,7 +43,8 @@ export function BatchDashboard() {
       current.length > 0
         ? `Compressing ${current[0]}${current.length > 1 ? ` and ${current.length - 1} more` : ''}…`
         : 'Compressing…';
-  else if (phase === 'paused') status = stats.processing > 0 ? 'Pausing after the current images…' : 'Paused';
+  else if (phase === 'paused')
+    status = pausingInFlight > 0 || stats.processing > 0 ? 'Pausing after the current images…' : 'Paused';
   else if (phase === 'cancelling') status = 'Cancelling…';
   else if (stats.total === 0) status = 'Add images to start';
   else if (lastBatch?.cancelled) status = `Cancelled — ${ready} image${ready === 1 ? '' : 's'} finished`;

@@ -34,6 +34,8 @@ export interface ImageToolsState {
   entries: ImageEntry[];
   settings: CompressionSettings;
   phase: BatchPhase;
+  /** While paused: images still being finished by the workers (0 = fully paused). */
+  pausingInFlight: number;
   /** Files dropped/selected that aren't supported images. */
   skipped: number;
   support: ImageToolsSupport | null;
@@ -96,13 +98,18 @@ function finishBatch(cancelled: boolean): void {
   pool?.dispose();
   pool = null;
   const last = useImageStore.getState().lastBatch;
-  useImageStore.setState({ phase: 'idle', lastBatch: last ? { ...last, finishedAt: Date.now(), cancelled } : null });
+  useImageStore.setState({
+    phase: 'idle',
+    pausingInFlight: 0,
+    lastBatch: last ? { ...last, finishedAt: Date.now(), cancelled } : null,
+  });
 }
 
 export const useImageStore = create<ImageToolsState>()((set, get) => ({
   entries: [],
   settings: DEFAULT_SETTINGS,
   phase: 'idle',
+  pausingInFlight: 0,
   skipped: 0,
   support: null,
   lastBatch: null,
@@ -185,6 +192,11 @@ export const useImageStore = create<ImageToolsState>()((set, get) => ({
           if (outcome.ok)
             queueUpdate(id, { status: outcome.value.kept ? 'kept' : 'done', result: outcome.value, error: undefined });
           else queueUpdate(id, { status: outcome.cancelled ? 'cancelled' : 'error', error: outcome.error });
+          if (get().phase === 'paused') {
+            // Show results immediately while pausing, so "Paused" never appears before the last result.
+            flushUpdates();
+            set({ pausingInFlight: scheduler?.activeCount ?? 0 });
+          }
         },
         onIdle: () => finishBatch(false),
       },
@@ -211,12 +223,13 @@ export const useImageStore = create<ImageToolsState>()((set, get) => ({
   pause() {
     if (get().phase !== 'running' || !scheduler) return;
     scheduler.pause();
-    set({ phase: 'paused' });
+    flushUpdates();
+    set({ phase: 'paused', pausingInFlight: scheduler.activeCount });
   },
 
   resume() {
     if (get().phase !== 'paused' || !scheduler) return;
-    set({ phase: 'running' });
+    set({ phase: 'running', pausingInFlight: 0 });
     scheduler.resume();
   },
 

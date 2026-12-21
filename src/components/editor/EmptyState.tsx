@@ -1,4 +1,4 @@
-import { CloudOff, FileUp, Loader2, Lock, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CloudOff, FileUp, Image, Loader2, Lock, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEditorStore } from '@/store/editor-store';
 
@@ -51,6 +51,23 @@ export function EmptyState({ onOpenFile }: { onOpenFile: () => void }) {
             </div>
           </div>
         )}
+
+        <a
+          href="#/images"
+          data-testid="open-image-tools"
+          className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 hover:bg-primary/[0.02] focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+        >
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Image className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold">Working with photos? Go to Image Tools</div>
+            <div className="text-xs text-muted-foreground">
+              Compress, resize and convert JPG, PNG, WebP and AVIF images in bulk — also offline.
+            </div>
+          </div>
+          <ArrowRight className="size-4 text-muted-foreground" />
+        </a>
 
         <div className="grid w-full gap-3 sm:grid-cols-3">
           {features.map(({ icon: Icon, title, text }) => (

@@ -95,9 +95,9 @@ These use real browser encoding, real workers, real downloads and the production
 | --- | --- |
 | ESLint | 0 errors, 0 warnings |
 | TypeScript (`tsc -b`, strict) | 0 errors |
-| Vitest unit + integration | **91 / 91 passed** (9 files: 64 PDF + 27 Image Tools) |
+| Vitest unit + integration | **92 / 92 passed** (9 files: 64 PDF + 28 Image Tools) |
 | Production build | OK. The service worker precaches 406 files (5.8 MiB), including the Image Tools chunk and worker |
-| Playwright e2e (Chromium) | **23 / 23 passed**: 9 PDF (unchanged) + 13 Image Tools + 1 Image Tools offline |
+| Playwright e2e (Chromium) | **24 / 24 passed**: 9 PDF (unchanged) + 14 Image Tools + 1 Image Tools offline |
 
 ### Manual checks
 

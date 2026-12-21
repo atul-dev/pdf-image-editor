@@ -218,6 +218,43 @@ describe('image store', () => {
     expect(exportableEntries(entries)).toHaveLength(5);
   });
 
+  it('reports "pausing" until in-flight images finish, then shows their results', async () => {
+    const gates: (() => void)[] = [];
+    setCompressorForTests(
+      () =>
+        new Promise((resolve) =>
+          gates.push(() =>
+            resolve({
+              blob: new Blob([new Uint8Array(10)]),
+              width: 1,
+              height: 1,
+              originalWidth: 1,
+              originalHeight: 1,
+              mimeType: 'image/jpeg',
+              kept: false,
+            }),
+          ),
+        ),
+    );
+    useImageStore.getState().addFiles([collected('a.jpg'), collected('b.jpg'), collected('c.jpg')], 0);
+    useImageStore.setState({ support: { workers: true, webpEncode: true, saveToFolder: false, folderInput: true } });
+    await useImageStore.getState().start();
+    useImageStore.getState().pause();
+    expect(useImageStore.getState().phase).toBe('paused');
+    expect(useImageStore.getState().pausingInFlight).toBe(2); // test concurrency is 2
+    gates.shift()!();
+    await tick();
+    expect(useImageStore.getState().pausingInFlight).toBe(1);
+    gates.shift()!();
+    await vi.waitFor(() => expect(useImageStore.getState().entries.filter((e) => e.status === 'done')).toHaveLength(2));
+    expect(useImageStore.getState().pausingInFlight).toBe(0);
+    expect(useImageStore.getState().entries[2]!.status).toBe('queued'); // nothing new started while paused
+    useImageStore.getState().resume();
+    gates.shift()!();
+    await vi.waitFor(() => expect(useImageStore.getState().phase).toBe('idle'));
+    expect(computeStats(useImageStore.getState().entries).processed).toBe(3);
+  });
+
   it('keeps the original extension spelling when the format is unchanged', async () => {
     setCompressorForTests(fakeCompressor());
     useImageStore.getState().addFiles([collected('Photos/IMG.JPEG')], 0);

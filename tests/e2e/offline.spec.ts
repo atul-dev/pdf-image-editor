@@ -107,7 +107,10 @@ test('Image Tools work fully offline and never send images over the network', as
   expect(entries).toHaveLength(5);
 
   // Switching back to the PDF editor still works offline.
-  await page.getByRole('link', { name: /PDF Tools/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Tools' })
+    .getByRole('link', { name: /PDF Tools/ })
+    .click();
   await openFixture(page, 'three-pages.pdf', 3);
   await expectMainPageRendered(page);
 

@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch(); const p = await b.newPage();
+await p.goto('http://localhost:4173/#/images');
+await p.getByTestId('image-folder-input').setInputFiles('tests/fixtures/generated/images/many');
+await p.getByTestId('stat-total').filter({ hasText: '120' }).waitFor();
+await p.getByTestId('start-batch').click();
+await p.getByTestId('pause-batch').click();
+await p.waitForTimeout(500);
+console.log((await p.evaluate(() => globalThis.__dbg.log)).join('\n'));
+await b.close();

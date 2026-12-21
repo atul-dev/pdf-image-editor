@@ -20,12 +20,21 @@ test.describe('Image Tools', () => {
     await openFixture(page, 'three-pages.pdf', 3);
     await expectMainPageRendered(page);
 
-    await page.getByRole('link', { name: /Image Tools/ }).click();
+    await page
+      .getByRole('navigation', { name: 'Tools' })
+      .getByRole('link', { name: /Image Tools/ })
+      .click();
     await expect(page).toHaveURL(/#\/images$/);
     await expect(page.getByTestId('image-tools')).toBeVisible();
-    await expect(page.getByRole('link', { name: /Image Tools/ })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation', { name: 'Tools' }).getByRole('link', { name: /Image Tools/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
-    await page.getByRole('link', { name: /PDF Tools/ }).click();
+    await page
+      .getByRole('navigation', { name: 'Tools' })
+      .getByRole('link', { name: /PDF Tools/ })
+      .click();
     await expect(page.getByTestId('page-count')).toHaveText('3 pages');
     await expectMainPageRendered(page);
 
@@ -308,4 +317,12 @@ test.describe('Image Tools', () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await expect(page.getByTestId('download-zip')).toBeVisible();
   });
+});
+
+test('the PDF start screen links to Image Tools', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-image-tools').click();
+  await expect(page).toHaveURL(/#\/images$/);
+  await expect(page.getByTestId('image-tools')).toBeVisible();
+  await expect(page.getByTestId('image-file-input')).toHaveAttribute('accept', /\.jpg.*\.png.*\.webp.*\.avif/);
 });

@@ -200,9 +200,9 @@ Detailed coverage is in **[docs/TESTING.md](docs/TESTING.md)**.
 | --- | --- |
 | ESLint | 0 errors, 0 warnings |
 | TypeScript (`tsc -b`, strict) | 0 errors |
-| Vitest unit + integration | **91 / 91 passed** (9 files) |
+| Vitest unit + integration | **92 / 92 passed** (9 files) |
 | Production build | OK. The service worker precaches 406 files (5.8 MiB) |
-| Playwright e2e (Chromium) | **23 / 23 passed** (9 PDF, 14 Image Tools including offline) |
+| Playwright e2e (Chromium) | **24 / 24 passed** (9 PDF, 15 Image Tools including offline) |
 
 PDF stress measurements (headless Chromium, production build):
 - A 2,000-page PDF opens in ~2.3 s, and "resize all pages + export" takes ~3.6 s.

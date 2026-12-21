@@ -65,10 +65,17 @@ function Row({ entry, index, canRemove }: { entry: ImageEntry; index: number; ca
             <span className="text-muted-foreground">{formatBytes(entry.file.size)} → </span>
             <span className="font-medium">{formatBytes(result.blob.size)}</span>
             <div
-              className={cn('text-[11px]', reduction > 0.05 ? 'text-success' : reduction < -0.05 ? 'text-warning' : 'text-muted-foreground')}
+              className={cn(
+                'text-[11px]',
+                reduction > 0.05 ? 'text-success' : reduction < -0.05 ? 'text-warning' : 'text-muted-foreground',
+              )}
               data-testid="row-reduction"
             >
-              {reduction > 0.05 ? `−${reduction.toFixed(1)}%` : reduction < -0.05 ? `+${(-reduction).toFixed(1)}% larger` : 'same size'}
+              {reduction > 0.05
+                ? `−${reduction.toFixed(1)}%`
+                : reduction < -0.05
+                  ? `+${(-reduction).toFixed(1)}% larger`
+                  : 'same size'}
             </div>
           </>
         ) : (

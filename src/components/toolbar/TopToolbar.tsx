@@ -18,7 +18,7 @@ function SectionTabs({ section, onChange }: { section: Section; onChange: (s: Se
     { id: 'images' as const, label: 'Image Tools', icon: Image },
   ];
   return (
-    <nav aria-label="Tools" className="flex rounded-md border border-input bg-muted p-0.5">
+    <nav aria-label="Tools" className="flex shrink-0 gap-0.5 rounded-lg border border-input bg-muted p-1">
       {tabs.map(({ id, label, icon: Icon }) => (
         <a
           key={id}
@@ -29,14 +29,16 @@ function SectionTabs({ section, onChange }: { section: Section; onChange: (s: Se
             onChange(id);
           }}
           className={cn(
-            'flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium text-muted-foreground transition-colors',
-            'hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
-            section === id && 'bg-card text-foreground shadow-xs',
+            'flex h-9 items-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors sm:px-4',
+            'focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+            section === id
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-card hover:text-foreground',
           )}
         >
-          <Icon className="size-3.5" />
-          <span className="hidden xl:inline">{label}</span>
-          <span className="xl:hidden">{id === 'pdf' ? 'PDF' : 'Images'}</span>
+          <Icon className="size-4" />
+          <span className="hidden lg:inline">{label}</span>
+          <span className="lg:hidden">{id === 'pdf' ? 'PDF' : 'Images'}</span>
         </a>
       ))}
     </nav>
@@ -69,12 +71,12 @@ export function TopToolbar({
   const ready = status === 'ready';
 
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3 border-b bg-card px-3 shadow-[0_1px_0_rgba(0,0,0,0.02)]">
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3 shadow-[0_1px_0_rgba(0,0,0,0.02)]">
       <div className="flex items-center gap-2 pr-1">
         <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
           <FileText className="size-4" />
         </div>
-        <span className="hidden text-sm font-semibold tracking-tight lg:inline">Offline PDF &amp; Image Editor</span>
+        <span className="hidden text-sm font-semibold tracking-tight 2xl:inline">Offline PDF &amp; Image Editor</span>
       </div>
       <SectionTabs section={section} onChange={onSectionChange} />
       <Separator orientation="vertical" />
@@ -83,7 +85,7 @@ export function TopToolbar({
           <Tooltip content={`Open a PDF from this device (${MOD}O)`}>
             <Button variant="outline" size="sm" onClick={onOpenFile} disabled={status === 'loading'}>
               {status === 'loading' ? <Loader2 className="animate-spin" /> : <FolderOpen />}
-              Open PDF
+              <span className="sr-only lg:not-sr-only">Open PDF</span>
             </Button>
           </Tooltip>
 
@@ -136,7 +138,7 @@ export function TopToolbar({
             <span>
               <Button size="sm" onClick={() => openExport(true)} disabled={!ready || isExporting}>
                 {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
-                Download PDF
+                <span className="sr-only lg:not-sr-only">Download PDF</span>
               </Button>
             </span>
           </Tooltip>
