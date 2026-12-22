@@ -93,7 +93,7 @@ For Playwright you need a Chromium build: `npx playwright install chromium` (onc
 
 ## Architecture
 
-The full design is in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**, and Image Tools details are in **[docs/IMAGE_TOOLS.md](docs/IMAGE_TOOLS.md)**.
+An interview / study guide is in **[docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md)**. The full design is in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**, and Image Tools details are in **[docs/IMAGE_TOOLS.md](docs/IMAGE_TOOLS.md)**.
 
 ```
 src/
